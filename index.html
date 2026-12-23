@@ -9,6 +9,7 @@
 <!-- PWA: manifest -->
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0a1727">
+<meta name="robots" content="noindex,nofollow,noarchive">
 
 <!-- PWA: favicons -->
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
@@ -602,6 +603,20 @@ body.modal-open{overflow:hidden}
 .chart-legend i{width:9px;height:9px;border-radius:50%;background:var(--color-info)}
 .chart-legend i.ring{background:transparent;border:2px solid var(--color-info);width:11px;height:11px}
 
+.plan-fixed-toggle{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--color-text-muted);margin-top:10px;line-height:1.5}
+.plan-fixed-toggle input{margin-top:3px;flex:none}
+.consejo{border-left:3px solid var(--color-accent)}
+.consejo-body{white-space:pre-wrap;font-size:14.5px;line-height:1.65}
+.consejo-meta{font-size:12px;color:var(--color-text-faint);margin-top:10px}
+.lock{position:fixed;inset:0;z-index:100;background:var(--color-bg);display:flex;align-items:center;justify-content:center;padding:24px}
+.lock-card{width:100%;max-width:320px;display:flex;flex-direction:column;gap:14px;align-items:stretch;text-align:center}
+.lock-card h1{font-size:22px}
+.lock-card p{color:var(--color-text-muted);font-size:14px}
+.lock-card input{text-align:center;font-size:24px;letter-spacing:.4em;padding:12px}
+.lock-card .btn{justify-content:center;padding:11px}
+.lock-mark{width:44px;height:44px;border-radius:8px;background:var(--color-accent);margin:0 auto}
+textarea.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;min-height:240px}
+
 /* responsive */
 @media (max-width:860px){
   .grid-2{grid-template-columns:1fr}
@@ -684,6 +699,11 @@ body{padding-bottom:env(safe-area-inset-bottom)}
       <div class="view-header">
         <h1>Resumen</h1>
         <span class="meta" id="today-label"></span>
+      </div>
+      <div class="card consejo" id="consejo-card" hidden>
+        <h2>Consejo de Claude <button type="button" class="btn-icon" id="consejo-close" aria-label="Ocultar consejo" title="Ocultar" style="margin-left:auto">✕</button></h2>
+        <div class="consejo-body" id="consejo-body"></div>
+        <div class="consejo-meta" id="consejo-meta"></div>
       </div>
       <div class="card money-hero" id="home-money"></div>
       <div class="grid-2">
@@ -796,6 +816,8 @@ body{padding-bottom:env(safe-area-inset-bottom)}
           <button type="button" class="btn" id="export-btn">Descargar copia</button>
           <button type="button" class="btn btn-secondary" id="import-btn">Cargar archivo…</button>
           <button type="button" class="btn btn-secondary" id="paste-btn">Pegar texto…</button>
+          <button type="button" class="btn" id="snapshot-btn">Resumen para Claude</button>
+          <button type="button" class="btn" id="pin-btn">Bloqueo con PIN</button>
           <input type="file" id="import-file" accept="application/json,.json" hidden>
         </div>
       </div>
@@ -1090,6 +1112,15 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 
   </main>
 </div>
+<div class="lock" id="lock" hidden>
+  <form class="lock-card" id="lock-form" autocomplete="off">
+    <div class="lock-mark"></div>
+    <h1>Planner Digital</h1>
+    <p id="lock-msg">Escribe tu PIN para entrar</p>
+    <input type="password" id="lock-input" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" aria-label="PIN">
+    <button type="submit" class="btn btn-primary">Entrar</button>
+  </form>
+</div>
 <div class="modal" id="modal" hidden>
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-head"><h3 id="modal-title"></h3><button type="button" class="btn-icon" id="modal-close" aria-label="Cerrar">✕</button></div>
@@ -1323,6 +1354,7 @@ function mergeIntoDefaultState(parsed){
       ["accounts", "tx", "plan", "metas"].forEach(function(k){
         if(Array.isArray(parsed.cuentas[k])) base.cuentas[k] = parsed.cuentas[k];
       });
+      if(parsed.cuentas.planFixedOff === true) base.cuentas.planFixedOff = true;
     }
 
     if(parsed.reminders){
@@ -3269,6 +3301,17 @@ function openMetaModal(id){
 }
 
 /* ----- plan de pagos: línea de tiempo + saldo proyectado ----- */
+function normName(s){
+  return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+}
+function fixedPlanTotal(){
+  return round2(state.finanzas.fixedExpenses.reduce(function(t, x){ return t + (Number(x.amount) || 0); }, 0));
+}
+function addDaysIso(iso, n){
+  var p = iso.split("-").map(Number);
+  var d = new Date(p[0], p[1] - 1, p[2] + n);
+  return isoDate(d.getFullYear(), d.getMonth(), d.getDate());
+}
 function cardPlannedPay(c){
   if(c.planPay !== undefined && c.planPay !== null && c.planPay !== "") return round2(c.planPay);
   var full = Number(c.statement) > 0 ? Number(c.statement) : Number(c.balance) || 0;
@@ -3294,6 +3337,26 @@ function buildPlan(){
   });
   state.cuentas.plan.forEach(function(x){
     events.push({ date: x.date, kind: x.type === "ingreso" ? "ingreso" : "gasto", label: x.concept, amount: x.type === "ingreso" ? round2(x.amount) : -round2(x.amount), note: "", ref: x.id });
+  });
+  var horizon = todayKey();
+  events.forEach(function(e){ if(e.date > horizon) horizon = e.date; });
+  var minHorizon = addDaysIso(today, 30);
+  if(horizon < minHorizon) horizon = minHorizon;
+  var seen = events.map(function(e){ return normName(e.label); }).filter(Boolean);
+  (state.cuentas.planFixedOff ? [] : state.finanzas.fixedExpenses).forEach(function(fx){
+    var day = Number(fx.day), amt = Number(fx.amount) || 0;
+    if(!(day >= 1) || !(amt > 0)) return;
+    var nm = normName(fx.concept);
+    if(nm && seen.some(function(s){ return s === nm || s.indexOf(nm) >= 0 || nm.indexOf(s) >= 0; })) return; // ya está como pago, tarjeta o plan: no duplicar
+    var t0 = today.split("-").map(Number), y = t0[0], m = t0[1] - 1;
+    for(var i = 0; i < 4; i++){
+      var dim = new Date(y, m + 1, 0).getDate();
+      var iso = isoDate(y, m, Math.min(day, dim));
+      if(iso >= today && iso <= horizon){
+        events.push({ date: iso, kind: "fijo", label: fx.concept || "Gasto fijo", amount: -round2(amt), note: "Gasto fijo mensual (aún no registrado como pagado)", ref: fx.id });
+      }
+      m++; if(m > 11){ m = 0; y++; }
+    }
   });
   events.forEach(function(e){ e.when = e.date < today ? today : e.date; });
   events.sort(function(a, b){ return a.when === b.when ? a.amount - b.amount : a.when.localeCompare(b.when); });
@@ -3381,7 +3444,8 @@ function renderPlan(){
   var box = document.getElementById("plan-timeline");
   if(!box) return;
   var plan = buildPlan();
-  document.getElementById("plan-summary").innerHTML = planCallout(plan);
+  document.getElementById("plan-summary").innerHTML = planCallout(plan) +
+    (state.finanzas.fixedExpenses.length ? '<label class="plan-fixed-toggle"><input type="checkbox" id="plan-fixed-toggle"' + (state.cuentas.planFixedOff ? "" : " checked") + '> Incluir mis gastos fijos mensuales en el plan (' + formatCurrency(fixedPlanTotal()) + ' al mes). Si uno ya está como pago o tarjeta, no se repite.</label>' : "");
   var chartEl = document.getElementById("plan-chart");
   if(!document.getElementById("view-finanzas").hidden && finTab === "plan"){
     chartEl.innerHTML = planChartSvg(plan, chartEl.clientWidth || 600, 250, "full");
@@ -3409,6 +3473,11 @@ function renderPlan(){
       '<div class="up-actions"><button type="button" class="btn btn-sm" data-act="done">' + (x.type === "ingreso" ? "Ya lo recibí" : "Ya lo gasté") + '</button><button type="button" class="btn-icon" data-act="edit" aria-label="Editar" title="Editar">✎</button></div></div>';
   }).join("") : '<p class="empty-hint">Agrega lo que esperas recibir (quincena, deudas que te deben) o gastar (regalos, viajes) para que el plan lo tome en cuenta.</p>';
 }
+document.getElementById("plan-summary").addEventListener("change", function(e){
+  if(e.target.id !== "plan-fixed-toggle") return;
+  state.cuentas.planFixedOff = !e.target.checked;
+  saveState(); renderPlan(); renderMoneyWidgets();
+});
 document.getElementById("plan-timeline").addEventListener("input", function(e){
   if(!e.target.classList.contains("tl-pay-input")) return;
   var c = accById(e.target.dataset.card);
@@ -3593,6 +3662,178 @@ document.getElementById("fin-subtabs").addEventListener("click", function(e){
   if(b) setFinTab(b.dataset.go);
 });
 
+
+/* ---------- consejo de Claude (llega por la nube) ---------- */
+var CONSEJO_KEY = "plannerConsejo_v1";
+function showConsejo(c){
+  if(!c || typeof c.text !== "string") return;
+  try{ localStorage.setItem(CONSEJO_KEY, JSON.stringify(c)); }catch(e){}
+  renderConsejo();
+}
+function renderConsejo(){
+  var card = document.getElementById("consejo-card");
+  if(!card) return;
+  var c = null, dismissed = 0;
+  try{ c = JSON.parse(localStorage.getItem(CONSEJO_KEY) || "null"); dismissed = Number(localStorage.getItem(CONSEJO_KEY + "_dismissed")) || 0; }catch(e){}
+  if(!c || !c.text || (c.at && c.at <= dismissed)){ card.hidden = true; return; }
+  document.getElementById("consejo-body").textContent = c.text;
+  document.getElementById("consejo-meta").textContent = c.at ? "Escrito el " + new Date(c.at).toLocaleString("es-ES", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
+  card.hidden = false;
+}
+document.getElementById("consejo-close").addEventListener("click", function(){
+  try{
+    var c = JSON.parse(localStorage.getItem(CONSEJO_KEY) || "null");
+    localStorage.setItem(CONSEJO_KEY + "_dismissed", String((c && c.at) || Date.now()));
+  }catch(e){}
+  renderConsejo();
+});
+
+/* ---------- resumen en texto para pasárselo a Claude ---------- */
+function snapshotText(){
+  var L = [], plan = buildPlan(), now = new Date();
+  var y = now.getFullYear(), m = now.getMonth();
+  L.push("RESUMEN DEL PLANNER (" + todayKey() + ")");
+  L.push("");
+  L.push("Dinero disponible hoy: " + formatCurrency(liquidTotal()));
+  liquidAccounts().forEach(function(a){ L.push("- " + a.name + " (" + ACCOUNT_KINDS[a.kind].label + "): " + formatCurrency(a.balance)); });
+  L.push("");
+  L.push("Tarjetas (deuda total " + formatCurrency(cardDebtTotal()) + "):");
+  cardAccounts().forEach(function(c){
+    L.push("- " + c.name + ": debes " + formatCurrency(c.balance) + (c.limit ? " de " + formatCurrency(c.limit) : "") + (c.nextDue ? "; pago el " + c.nextDue : "") + (Number(c.statement) > 0 ? "; pago total " + formatCurrency(c.statement) : "") + ((c.minPay !== null && c.minPay !== undefined && c.minPay !== "") ? "; mínimo " + formatCurrency(c.minPay) : "") + "; pago planeado " + formatCurrency(cardPlannedPay(c)));
+  });
+  L.push("");
+  L.push("Pagos pendientes (" + formatCurrency(payablesTotal()) + "):");
+  state.finanzas.payables.forEach(function(p){ L.push("- " + (p.concept || "Pago") + ": " + formatCurrency(p.amount) + (p.date ? " antes del " + p.date : "") + (payablePenalty(p) > 0 ? "; recargo " + (Number(p.penaltyPct) || 0) + "% (+" + formatCurrency(payablePenalty(p)) + ")" : "")); });
+  L.push("");
+  L.push("Plan de caja (saldo después de cada movimiento):");
+  L.push("- Hoy: " + formatCurrency(plan.start));
+  plan.events.forEach(function(e){ L.push("- " + e.when + " " + e.label + " " + signedMoney(e.amount) + " → " + formatCurrency(e.after)); });
+  L.push(plan.minRun < 0 ? "Faltarían " + formatCurrency(-plan.minRun) + " el " + plan.minDate + "." : "Saldo más bajo: " + formatCurrency(plan.minRun) + " el " + plan.minDate + ".");
+  var f = getFinanceForMonth(y, m);
+  L.push("");
+  L.push("Este mes (" + MONTHS_ES[m] + "): ingresos " + formatCurrency(f.salary) + ", gastos " + formatCurrency(f.totalExpenses) + " (fijos " + formatCurrency(f.fixedTotal) + ", variables " + formatCurrency(f.variableTotal) + ").");
+  var cats = {};
+  f.expenses.concat(f.fixed).forEach(function(x){ var c = x.category || "Otros"; cats[c] = (cats[c] || 0) + (Number(x.amount) || 0); });
+  Object.keys(cats).sort(function(a, b){ return cats[b] - cats[a]; }).forEach(function(c){ L.push("- " + c + ": " + formatCurrency(cats[c])); });
+  if(state.finanzas.fixedExpenses.length){
+    L.push("Gastos fijos mensuales:");
+    state.finanzas.fixedExpenses.forEach(function(x){ L.push("- " + (x.concept || "Gasto fijo") + " " + formatCurrency(x.amount) + " (día " + x.day + ")"); });
+  }
+  if(state.cuentas.metas.length){
+    L.push("");
+    L.push("Metas:");
+    state.cuentas.metas.forEach(function(g){ L.push("- " + g.name + ": " + formatCurrency(g.saved) + " de " + formatCurrency(g.target) + (g.date ? " para el " + g.date : "")); });
+  }
+  var recent = state.cuentas.tx.slice(0, 10);
+  if(recent.length){
+    L.push("");
+    L.push("Últimos movimientos:");
+    recent.forEach(function(t){ L.push("- " + t.date + " " + t.type + " " + formatCurrency(t.amount) + " " + (t.concept || "")); });
+  }
+  return L.join("\n");
+}
+document.getElementById("snapshot-btn").addEventListener("click", function(){
+  openModal({
+    title: "Resumen para Claude",
+    html: '<p class="modal-note">Copia este texto y pégalo en tu chat con Claude para pedirle consejos. No incluye números de cuenta.</p><div class="field"><textarea id="m-snap" class="mono" readonly></textarea></div>',
+    noFocus: true,
+    actions: [
+      { label: "Copiar", cls: "btn-primary", run: function(){
+        var ta = document.getElementById("m-snap");
+        ta.select();
+        var done = false;
+        try{ done = document.execCommand("copy"); }catch(e){}
+        if(!done && navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(ta.value).catch(function(){}); }
+        window.alert("Copiado.");
+        return false;
+      } },
+      { label: "Cerrar", cls: "btn-secondary" }
+    ],
+    onOpen: function(){ document.getElementById("m-snap").value = snapshotText(); }
+  });
+});
+
+/* ---------- bloqueo con PIN (solo en este dispositivo) ---------- */
+var PIN_KEY = "plannerPin_v1";
+var lockEl = document.getElementById("lock");
+var pinFails = 0, pinLockedUntil = 0, hiddenAt = 0;
+function pinConfig(){ try{ return JSON.parse(localStorage.getItem(PIN_KEY) || "null"); }catch(e){ return null; } }
+function sha256Hex(str){
+  if(!(window.crypto && crypto.subtle)) return Promise.reject(new Error("sin crypto"));
+  return crypto.subtle.digest("SHA-256", new TextEncoder().encode(str)).then(function(buf){
+    return Array.prototype.map.call(new Uint8Array(buf), function(b){ return ("0" + b.toString(16)).slice(-2); }).join("");
+  });
+}
+function lockNow(){
+  if(!pinConfig()) return;
+  lockEl.hidden = false;
+  document.body.classList.add("modal-open");
+  document.getElementById("lock-input").value = "";
+  document.getElementById("lock-msg").textContent = "Escribe tu PIN para entrar";
+  setTimeout(function(){ document.getElementById("lock-input").focus(); }, 50);
+}
+function verifyPin(pin){
+  var cfg = pinConfig();
+  if(!cfg) return Promise.resolve(true);
+  return sha256Hex(cfg.salt + pin).then(function(h){ return h === cfg.hash; });
+}
+document.getElementById("lock-form").addEventListener("submit", function(e){
+  e.preventDefault();
+  var input = document.getElementById("lock-input"), msg = document.getElementById("lock-msg");
+  if(Date.now() < pinLockedUntil){ msg.textContent = "Espera unos segundos e inténtalo otra vez."; return; }
+  verifyPin(input.value).then(function(ok){
+    if(ok){ pinFails = 0; lockEl.hidden = true; document.body.classList.remove("modal-open"); input.value = ""; return; }
+    pinFails++;
+    input.value = "";
+    if(pinFails >= 5){ pinLockedUntil = Date.now() + 30000; pinFails = 0; msg.textContent = "Demasiados intentos. Espera 30 segundos."; }
+    else msg.textContent = "PIN incorrecto";
+  }).catch(function(){ msg.textContent = "Este navegador no permite verificar el PIN."; });
+});
+document.addEventListener("visibilitychange", function(){
+  if(document.visibilityState === "hidden"){ hiddenAt = Date.now(); }
+  else if(hiddenAt && Date.now() - hiddenAt > 60000){ lockNow(); }
+});
+function refreshPinButton(){
+  document.getElementById("pin-btn").textContent = pinConfig() ? "Cambiar o quitar PIN" : "Bloqueo con PIN";
+}
+document.getElementById("pin-btn").addEventListener("click", function(){
+  if(!(window.crypto && crypto.subtle)){ window.alert("Para usar el PIN abre la app desde la dirección https:// de GitHub Pages."); return; }
+  var has = !!pinConfig();
+  var html = '<p class="modal-note">El PIN protege solo este dispositivo. Si lo olvidas, tendrás que borrar los datos del sitio en Chrome y volver a conectar la sincronización (tus datos siguen en la nube).</p>' +
+    (has ? '<div class="field"><label for="m-pin-old">PIN actual</label><input type="password" id="m-pin-old" inputmode="numeric" maxlength="8" autocomplete="off"></div>' : "") +
+    '<div class="field"><label for="m-pin-new">' + (has ? "PIN nuevo (4 a 8 números)" : "Elige un PIN (4 a 8 números)") + '</label><input type="password" id="m-pin-new" inputmode="numeric" maxlength="8" autocomplete="off"></div>' +
+    '<div class="field"><label for="m-pin-new2">Repite el PIN nuevo</label><input type="password" id="m-pin-new2" inputmode="numeric" maxlength="8" autocomplete="off"></div>';
+  var actions = [{ label: has ? "Cambiar PIN" : "Activar PIN", cls: "btn-primary", run: function(){
+    var n1 = mv("m-pin-new"), n2 = mv("m-pin-new2");
+    if(!/^\d{4,8}$/.test(n1)){ window.alert("El PIN debe tener de 4 a 8 números."); return false; }
+    if(n1 !== n2){ window.alert("Los dos PIN no coinciden."); return false; }
+    var save = function(){
+      var salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      return sha256Hex(salt + n1).then(function(h){
+        localStorage.setItem(PIN_KEY, JSON.stringify({ salt: salt, hash: h }));
+        refreshPinButton(); closeModal(); window.alert("PIN guardado. Se pedirá al abrir la app y después de un minuto fuera de ella.");
+      });
+    };
+    (has ? verifyPin(mv("m-pin-old")) : Promise.resolve(true)).then(function(ok){
+      if(!ok){ window.alert("El PIN actual no es correcto."); return; }
+      return save();
+    }).catch(function(){ window.alert("No se pudo guardar el PIN en este navegador."); });
+    return false;
+  } }];
+  if(has) actions.push({ label: "Quitar PIN", cls: "btn-danger", run: function(){
+    verifyPin(mv("m-pin-old")).then(function(ok){
+      if(!ok){ window.alert("Escribe tu PIN actual para quitarlo."); return; }
+      localStorage.removeItem(PIN_KEY); refreshPinButton(); closeModal(); window.alert("PIN quitado.");
+    });
+    return false;
+  } });
+  actions.push({ label: "Cancelar", cls: "btn-secondary" });
+  openModal({ title: has ? "Cambiar o quitar PIN" : "Activar bloqueo con PIN", html: html, actions: actions });
+});
+refreshPinButton();
+renderConsejo();
+lockNow();
+
 /* ----- copia de seguridad / importar datos ----- */
 document.getElementById("export-btn").addEventListener("click", function(){
   var blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
@@ -3620,6 +3861,11 @@ function importFromText(text){
       ["accounts", "tx", "plan", "metas"].forEach(function(k){ if(Array.isArray(obj.cuentas[k])) state.cuentas[k] = obj.cuentas[k]; });
     }
     if(obj.finanzas && Array.isArray(obj.finanzas.payables)){
+      var seedIds = obj.finanzas.payables.map(function(p){ return p.id; });
+      var stale = state.finanzas.payables.filter(function(x){ return seedIds.indexOf(x.id) < 0; });
+      if(stale.length && window.confirm("Ya tenías " + stale.length + " pago(s) pendiente(s) anteriores:\n" + stale.map(function(x){ return "• " + (x.concept || "Pago") + " " + formatCurrency(x.amount); }).join("\n") + "\n\n¿Quitarlos para que no se sumen ni se repitan con las cuentas nuevas? (Aceptar = quitarlos, Cancelar = dejarlos)")){
+        state.finanzas.payables = state.finanzas.payables.filter(function(x){ return seedIds.indexOf(x.id) >= 0; });
+      }
       obj.finanzas.payables.forEach(function(p){
         var found = false;
         state.finanzas.payables = state.finanzas.payables.map(function(x){ if(x.id === p.id){ found = true; return p; } return x; });
@@ -4175,7 +4421,7 @@ function pushToCloud(){
     data: JSON.stringify(state),
     updatedAt: now,
     deviceId: deviceId
-  }).then(function(){
+  }, { merge: true }).then(function(){
     updateSyncUI("Sincronizado — " + new Date(now).toLocaleTimeString("es-ES"), "sync-status-ok");
   }).catch(function(e){
     console.warn("No se pudo sincronizar con la nube.", e);
@@ -4204,6 +4450,7 @@ function attachSyncListener(){
     if(snap.metadata.hasPendingWrites) return;
     if(!snap.exists){ pushToCloud(); return; }
     var payload = snap.data();
+    if(payload && payload.consejo) showConsejo(payload.consejo);
     if(!payload || typeof payload.updatedAt !== "number") return;
     if(payload.updatedAt <= lastAppliedRemoteAt) return;
     if(payload.deviceId === deviceId && payload.updatedAt === lastPushedAt) return;
