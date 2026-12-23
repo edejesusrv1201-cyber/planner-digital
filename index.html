@@ -795,6 +795,7 @@ body{padding-bottom:env(safe-area-inset-bottom)}
         <div class="list-actions">
           <button type="button" class="btn" id="export-btn">Descargar copia</button>
           <button type="button" class="btn btn-secondary" id="import-btn">Cargar archivo…</button>
+          <button type="button" class="btn btn-secondary" id="paste-btn">Pegar texto…</button>
           <input type="file" id="import-file" accept="application/json,.json" hidden>
         </div>
       </div>
@@ -3607,30 +3608,41 @@ document.getElementById("import-file").addEventListener("change", function(e){
   e.target.value = "";
   if(!f) return;
   var reader = new FileReader();
-  reader.onload = function(){
-    var obj;
-    try{ obj = JSON.parse(reader.result); }catch(err){ window.alert("Ese archivo no es un JSON válido."); return; }
-    if(obj && obj._semilla){
-      if(!window.confirm("Se cargarán las cuentas, pagos y metas del archivo. Esto reemplaza tus cuentas actuales. ¿Continuar?")) return;
-      if(obj.cuentas){
-        ["accounts", "tx", "plan", "metas"].forEach(function(k){ if(Array.isArray(obj.cuentas[k])) state.cuentas[k] = obj.cuentas[k]; });
-      }
-      if(obj.finanzas && Array.isArray(obj.finanzas.payables)){
-        obj.finanzas.payables.forEach(function(p){
-          var found = false;
-          state.finanzas.payables = state.finanzas.payables.map(function(x){ if(x.id === p.id){ found = true; return p; } return x; });
-          if(!found) state.finanzas.payables.push(p);
-        });
-      }
-    } else {
-      if(!window.confirm("Se reemplazarán TODOS los datos de este dispositivo con los del archivo. ¿Continuar?")) return;
-      state = mergeIntoDefaultState(obj);
-    }
-    saveNow();
-    rerenderEverything();
-    window.alert("Datos cargados.");
-  };
+  reader.onload = function(){ importFromText(String(reader.result)); };
   reader.readAsText(f);
+});
+function importFromText(text){
+  var obj;
+  try{ obj = JSON.parse(String(text).trim().replace(/[\u201C\u201D]/g, '"')); }catch(err){ window.alert("Ese texto no es un JSON válido. Cópialo completo, desde la primera { hasta la última }."); return false; }
+  if(obj && obj._semilla){
+    if(!window.confirm("Se cargarán las cuentas, pagos y metas. Esto reemplaza tus cuentas actuales. ¿Continuar?")) return false;
+    if(obj.cuentas){
+      ["accounts", "tx", "plan", "metas"].forEach(function(k){ if(Array.isArray(obj.cuentas[k])) state.cuentas[k] = obj.cuentas[k]; });
+    }
+    if(obj.finanzas && Array.isArray(obj.finanzas.payables)){
+      obj.finanzas.payables.forEach(function(p){
+        var found = false;
+        state.finanzas.payables = state.finanzas.payables.map(function(x){ if(x.id === p.id){ found = true; return p; } return x; });
+        if(!found) state.finanzas.payables.push(p);
+      });
+    }
+  } else {
+    if(!window.confirm("Se reemplazarán TODOS los datos de este dispositivo con los del texto. ¿Continuar?")) return false;
+    state = mergeIntoDefaultState(obj);
+  }
+  saveNow();
+  rerenderEverything();
+  window.alert("Datos cargados.");
+  return true;
+}
+document.getElementById("paste-btn").addEventListener("click", function(){
+  openModal({
+    title: "Pegar datos", html: '<p class="modal-note">Pega aquí el texto completo que te enviaste (empieza con { y termina con }).</p><div class="field"><textarea id="m-paste" rows="8" placeholder="Pega aquí"></textarea></div>',
+    actions: [
+      { label: "Cargar", cls: "btn-primary", run: function(){ var ok = importFromText(mv("m-paste")); return ok ? undefined : false; } },
+      { label: "Cancelar", cls: "btn-secondary" }
+    ]
+  });
 });
 
 document.getElementById("quincena-tabs").addEventListener("click", function(e){
