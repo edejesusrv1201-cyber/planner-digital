@@ -1,4 +1,4 @@
-var CACHE_NAME = "planner-digital-v15";
+var CACHE_NAME = "planner-digital-v16";
 var APP_SHELL = [
   "./",
   "./index.html",

@@ -447,7 +447,9 @@ input[type=date]{color-scheme:dark}
 .payable-status{margin-left:auto;font-size:12px;color:var(--color-text-muted)}
 .payable-status.today{color:var(--color-accent-300);font-weight:600}
 .payable-status.overdue{color:var(--color-danger);font-weight:600}
-.fixed-row{display:grid;grid-template-columns:1fr 100px 64px 130px 32px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--color-border)}
+.fixed-until-wrap{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--color-text-muted);white-space:nowrap}
+.fixed-until-wrap input{width:136px;padding:6px 8px;font-size:13px}
+.fixed-row{display:grid;grid-template-columns:1fr 100px 64px 130px 200px 32px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--color-border)}
 .fixed-row:last-child{border-bottom:none}
 .fixed-header{display:grid;grid-template-columns:1fr 100px 64px 130px 32px;gap:10px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--color-text-faint);padding-bottom:8px;border-bottom:1px solid var(--color-border-strong)}
 .progress-track{height:12px;border-radius:999px;background:var(--color-surface-2);border:1px solid var(--color-border);overflow:hidden;margin-top:6px}
@@ -647,6 +649,8 @@ textarea.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px
   .expense-header,.fixed-header{display:none}
   .expense-row,.fixed-row{grid-template-columns:84px 56px 1fr 28px;gap:6px;padding:10px 0}
   .expense-row .expense-concept,.fixed-row .fixed-concept{grid-column:1 / -1}
+  .fixed-row .fixed-until-wrap{grid-column:1 / -1}
+  .fixed-row{grid-template-columns:84px 56px 1fr 28px}
   .counter-top{grid-template-columns:1fr 110px 28px;gap:6px}
   .counter-summary{flex:1 1 100%;margin-left:0;text-align:left}
   .payable-bottom .payable-date{flex:1 1 140px;width:auto}
@@ -1175,6 +1179,8 @@ function escapeHtml(str){
 }
 function pad2(n){ return n < 10 ? "0" + n : "" + n; }
 function monthKey(year, monthIndex){ return year + "-" + pad2(monthIndex + 1); }
+function fixedActiveIn(fx, year, monthIndex){ return !fx.until || monthKey(year, monthIndex) <= fx.until; }
+function fixedActiveNow(fx){ var n = new Date(); return fixedActiveIn(fx, n.getFullYear(), n.getMonth()); }
 function isoDate(year, monthIndex, day){ return year + "-" + pad2(monthIndex + 1) + "-" + pad2(day); }
 function formatCurrency(n){
   var v = Math.round((Number(n) || 0) * 100) / 100;
@@ -1431,7 +1437,7 @@ function dayHasContent(year, monthIndex, day){
   var dk = isoDate(year, monthIndex, day);
   var log = state.habitLog[dk];
   if(log && Object.keys(log).some(function(k){ return log[k]; })) return true;
-  if(state.finanzas.fixedExpenses.some(function(fx){ return Number(fx.day) === day; })) return true;
+  if(state.finanzas.fixedExpenses.some(function(fx){ return Number(fx.day) === day && fixedActiveIn(fx, year, monthIndex); })) return true;
   if(state.finanzas.payables.some(function(p){ return p.date === dk; })) return true;
   if(moneyItemsOn(dk).length) return true;
   return false;
@@ -1461,7 +1467,7 @@ function getFinanceForMonth(year, monthIndex, q){
   var q1 = Number(rec.salaryQ1) || 0, q2 = Number(rec.salaryQ2) || 0;
   var salary = q === 1 ? q1 : q === 2 ? q2 : q1 + q2;
   var expenses = rec.expenses.filter(function(x){ return inQuincena(x.day, q); });
-  var fixed = state.finanzas.fixedExpenses.filter(function(x){ return inQuincena(x.day, q); });
+  var fixed = state.finanzas.fixedExpenses.filter(function(x){ return inQuincena(x.day, q) && fixedActiveIn(x, year, monthIndex); });
   var variableTotal = expenses.reduce(function(s, x){ return s + (Number(x.amount) || 0); }, 0);
   var fixedTotal = fixed.reduce(function(s, x){ return s + (Number(x.amount) || 0); }, 0);
   var totalExpenses = variableTotal + fixedTotal;
@@ -1616,7 +1622,7 @@ function renderCalendar(){
 
 function renderDayFixed(){
   var container = document.getElementById("day-fixed");
-  var due = state.finanzas.fixedExpenses.filter(function(fx){ return Number(fx.day) === calSelectedDay; });
+  var due = state.finanzas.fixedExpenses.filter(function(fx){ return Number(fx.day) === calSelectedDay && fixedActiveIn(fx, state.mensual.selectedYear, state.mensual.selected); });
   var dk = isoDate(state.mensual.selectedYear, state.mensual.selected, calSelectedDay);
   var pay = state.finanzas.payables.filter(function(p){ return p.date === dk; });
   var moneyLines = moneyItemsOn(dk);
@@ -2548,6 +2554,7 @@ function renderFixedExpenses(){
       '<input type="number" class="fixed-amount" value="' + (Number(x.amount) || 0) + '" step="0.01" min="0" placeholder="0.00">' +
       '<input type="number" class="fixed-day" value="' + (Number(x.day) || 1) + '" min="1" max="31" placeholder="Día">' +
       '<select class="fixed-category">' + categoryOptions(x.category) + "</select>" +
+      '<label class="fixed-until-wrap">Último mes <input type="month" class="fixed-until" value="' + escapeHtml(x.until || "") + '" title="Si es una cuota que termina, elige el último mes. Vacío = no termina."></label>' +
       '<button type="button" class="btn-icon fixed-delete" aria-label="Eliminar gasto fijo" title="Eliminar">✕</button>' +
       "</div>";
   }).join("");
@@ -2562,6 +2569,10 @@ fixedListEl.addEventListener("input", function(e){
   else if(e.target.classList.contains("fixed-day")){
     var d = Math.min(31, Math.max(1, parseInt(e.target.value, 10) || 1));
     x.day = d; saveState(); renderCalendar(); renderDayPanel();
+  }
+  else if(e.target.classList.contains("fixed-until")){
+    if(/^\d{4}-\d{2}$/.test(e.target.value)) x.until = e.target.value; else delete x.until;
+    saveState(); renderCalendar(); renderDayPanel(); refreshFinanceView(); renderPlan(); renderMoneyWidgets();
   }
 });
 fixedListEl.addEventListener("change", function(e){
@@ -3305,7 +3316,9 @@ function normName(s){
   return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 }
 function fixedPlanTotal(){
-  return round2(state.finanzas.fixedExpenses.reduce(function(t, x){ return t + (Number(x.amount) || 0); }, 0));
+  var n = new Date(), ny = n.getFullYear(), nm = n.getMonth() + 1;
+  if(nm > 11){ nm = 0; ny++; }
+  return round2(state.finanzas.fixedExpenses.filter(function(x){ return fixedActiveIn(x, ny, nm); }).reduce(function(t, x){ return t + (Number(x.amount) || 0); }, 0));
 }
 function addDaysIso(iso, n){
   var p = iso.split("-").map(Number);
@@ -3352,7 +3365,7 @@ function buildPlan(){
     for(var i = 0; i < 4; i++){
       var dim = new Date(y, m + 1, 0).getDate();
       var iso = isoDate(y, m, Math.min(day, dim));
-      if(iso >= today && iso <= horizon){
+      if(iso >= today && iso <= horizon && fixedActiveIn(fx, y, m)){
         events.push({ date: iso, kind: "fijo", label: fx.concept || "Gasto fijo", amount: -round2(amt), note: "Gasto fijo mensual (aún no registrado como pagado)", ref: fx.id });
       }
       m++; if(m > 11){ m = 0; y++; }
@@ -3717,7 +3730,7 @@ function snapshotText(){
   Object.keys(cats).sort(function(a, b){ return cats[b] - cats[a]; }).forEach(function(c){ L.push("- " + c + ": " + formatCurrency(cats[c])); });
   if(state.finanzas.fixedExpenses.length){
     L.push("Gastos fijos mensuales:");
-    state.finanzas.fixedExpenses.forEach(function(x){ L.push("- " + (x.concept || "Gasto fijo") + " " + formatCurrency(x.amount) + " (día " + x.day + ")"); });
+    state.finanzas.fixedExpenses.forEach(function(x){ L.push("- " + (x.concept || "Gasto fijo") + " " + formatCurrency(x.amount) + " (día " + x.day + (x.until ? "; último mes " + x.until : "") + ")"); });
   }
   if(state.cuentas.metas.length){
     L.push("");
@@ -4254,7 +4267,7 @@ function checkReminders(){
   });
 
   state.finanzas.fixedExpenses.forEach(function(fx){
-    if(Number(fx.day) !== now.getDate()) return;
+    if(Number(fx.day) !== now.getDate() || !fixedActiveNow(fx)) return;
     var fxTag = "fixed-" + fx.id + "-" + tKey;
     if(state.reminders.notifiedIds.indexOf(fxTag) !== -1) return;
     showLocalNotification("Pago fijo hoy: " + (fx.concept || "Gasto"), formatCurrency(fx.amount) + " vence hoy", fxTag);
