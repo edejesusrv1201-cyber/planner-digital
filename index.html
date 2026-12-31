@@ -835,6 +835,11 @@ html[data-wall] .view-header h1,html[data-wall] .view-header .meta,html[data-wal
 .c3-figs b{font-size:22px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .card3d .c3-kind{font-weight:600}
 .acc-free{margin-top:6px}.acc-free b{font-size:17px;color:var(--color-text)}
+.c3-figs .c3-free small,.c3-figs .c3-free b,.di-wide b.free,.acc-free,.acc-free b{color:#ffe14d}
+.c3-figs .c3-free b{text-shadow:0 1px 6px rgba(0,0,0,.45)}
+.c3-bal.c3-own,.di-box i.own{color:#8dffc0;font-style:normal}
+.di-wide b.free{font-size:15px}
+.acc-bal:not(.debt){color:#7df0b0}
 .counter-since{font-size:12.5px;color:var(--color-text-muted);margin:0 0 10px}
 .wall-note{font-size:12px;color:var(--color-text-faint);margin:8px 0 0}
 input[type=month],input[type=time],input[type=date]{color-scheme:dark;background:var(--color-surface-2);color:var(--color-text);border:1px solid var(--color-border-strong);font:inherit}
@@ -3919,11 +3924,11 @@ function skyNow(){ var h = new Date().getHours(); return h >= 5 && h < 11 ? "man
 function calmMotion(){ return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
 // lo que se lee de un vistazo en cada tarjeta
 function cardFaceHtml(a){
-  if(a.kind !== "tarjeta") return '<span class="c3-bal">' + formatCurrency(a.balance) + '</span><span class="c3-kind">Disponible</span>';
+  if(a.kind !== "tarjeta") return '<span class="c3-bal c3-own">' + formatCurrency(a.balance) + '</span><span class="c3-kind">Tu dinero</span>';
   var debt = Number(a.balance) || 0, pay = cardPlannedPay(a);
-  var fig = function(label, v){ return "<span><small>" + label + "</small><b>" + formatCurrency(v) + "</b></span>"; };
+  var fig = function(label, v, cls){ return "<span" + (cls ? ' class="' + cls + '"' : "") + "><small>" + label + "</small><b>" + formatCurrency(v) + "</b></span>"; };
   var due = a.nextDue ? (debt > 0 && pay > 0 ? "Pagas " + formatCurrency(pay) + " el " : "Fecha de pago: ") + shortDate(a.nextDue) : "Sin fecha de pago anotada";
-  return '<span class="c3-figs">' + fig("Deuda", debt) + (Number(a.limit) > 0 ? fig("Disponible", Math.max(0, a.limit - debt)) : "") + '</span><span class="c3-kind">' + due + "</span>";
+  return '<span class="c3-figs">' + fig("Deuda", debt) + (Number(a.limit) > 0 ? fig("Disponible", Math.max(0, a.limit - debt), "c3-free") : "") + '</span><span class="c3-kind">' + due + "</span>";
 }
 function deckList(){
   return cardAccounts().concat(liquidAccounts().filter(function(a){ return (Number(a.balance) || 0) >= 1; })).slice(0, 5);
@@ -3937,7 +3942,7 @@ function nextCutDate(day){
 // los datos de la tarjeta que está al frente
 function deckInfoHtml(a){
   function box(label, value, sub){ return '<div class="di-box"><span>' + label + "</span><b>" + value + "</b>" + (sub ? "<small>" + sub + "</small>" : "") + "</div>"; }
-  if(a.kind !== "tarjeta") return box("Dinero tuyo en " + escapeHtml(a.name), formatCurrency(a.balance), "");
+  if(a.kind !== "tarjeta") return box("Dinero tuyo en " + escapeHtml(a.name), '<i class="own">' + formatCurrency(a.balance) + "</i>", "");
   var debt = Number(a.balance) || 0, pay = cardPlannedPay(a), rest = round2(Math.max(0, debt - (Number(a.statement) > 0 ? Number(a.statement) : debt)));
   var cut = nextCutDate(Number(a.cutDay));
   var out = box("Pago que toca", formatCurrency(debt > 0 ? pay : 0), Number(a.minPay) > 0 ? "mínimo " + formatCurrency(a.minPay) : "") +
@@ -3945,7 +3950,7 @@ function deckInfoHtml(a){
     box("Debes en total", formatCurrency(debt), rest > 0 ? formatCurrency(rest) + " van al siguiente pago" : "") +
     (cut ? box("Fecha de corte", shortDate(cut), whenText(cut))
          : '<button type="button" class="di-box di-set" data-card="' + a.id + '"><span>Fecha de corte</span><b>—</b><small>toca para anotarla</small></button>');
-  if(Number(a.limit) > 0) out += '<div class="di-wide">Disponible ' + formatCurrency(Math.max(0, a.limit - debt)) + " de " + formatCurrency(a.limit) + '<i><u style="width:' + Math.min(100, Math.round(debt / a.limit * 100)) + '%"></u></i></div>';
+  if(Number(a.limit) > 0) out += '<div class="di-wide">Disponible <b class="free">' + formatCurrency(Math.max(0, a.limit - debt)) + "</b> de " + formatCurrency(a.limit) + '<i><u style="width:' + Math.min(100, Math.round(debt / a.limit * 100)) + '%"></u></i></div>';
   return out;
 }
 function deckPlace(deck){
@@ -5050,6 +5055,13 @@ showView(location.hash.replace("#", "") || "inicio");
 
 /* ---------- service worker (offline + instalable) ---------- */
 if("serviceWorker" in navigator){
+  // si ya había una versión guardada y llega una nueva, recarga una sola vez
+  var hadController = !!navigator.serviceWorker.controller, reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", function(){
+    var busy = document.querySelector("#modal:not([hidden]), input:focus, textarea:focus, select:focus");
+    if(!hadController || reloaded || busy) return;
+    reloaded = true; location.reload();
+  });
   window.addEventListener("load", function(){
     navigator.serviceWorker.register("./sw.js").catch(function(err){
       console.warn("No se pudo registrar el service worker.", err);

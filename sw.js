@@ -1,4 +1,4 @@
-var CACHE_NAME = "planner-digital-v20";
+var CACHE_NAME = "planner-digital-v21";
 var APP_SHELL = [
   "./",
   "./index.html",
@@ -22,7 +22,7 @@ function isFirebaseAsset(url){
 self.addEventListener("install", function(event){
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(function(cache){ return cache.addAll(APP_SHELL); })
+      .then(function(cache){ return cache.addAll(APP_SHELL.map(function(u){ return new Request(u, {cache: "reload"}); })); })
       .then(function(){ return self.skipWaiting(); })
   );
 });
