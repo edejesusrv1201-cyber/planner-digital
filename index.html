@@ -766,14 +766,18 @@ body{background:
   .content{padding-bottom:24px}
 }
 /* ----- paletas y fondos (como en el gym) ----- */
-#lava{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;opacity:var(--lava-op,.5)}
-#lava i{position:absolute;width:74vmax;height:74vmax;margin:-37vmax 0 0 -37vmax;border-radius:50%;background:radial-gradient(circle,var(--c) 0,transparent 62%);will-change:transform;animation:lava var(--t,26s) ease-in-out infinite alternate}
-#lava i:nth-child(1){--c:var(--l1);left:8%;top:12%;--x:22vw;--y:16vh;--t:27s}
-#lava i:nth-child(2){--c:var(--l2);left:96%;top:22%;--x:-24vw;--y:22vh;--t:33s}
-#lava i:nth-child(3){--c:var(--l3);left:20%;top:78%;--x:26vw;--y:-20vh;--t:30s}
-#lava i:nth-child(4){--c:var(--l1);left:88%;top:92%;--x:-22vw;--y:-24vh;--t:37s;opacity:.7}
-#lava i:nth-child(5){--c:var(--l2);left:52%;top:46%;--x:-18vw;--y:18vh;--t:41s;opacity:.45}
-@keyframes lava{to{transform:translate(var(--x),var(--y)) scale(1.22)}}
+#lava{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;opacity:var(--lava-op,.6)}
+#lava i{position:absolute;width:var(--w);height:var(--w);margin:calc(var(--w) / -2) 0 0 calc(var(--w) / -2);border-radius:42% 58% 63% 37% / 46% 38% 62% 54%;background:radial-gradient(circle at 36% 30%,color-mix(in srgb,var(--c) 55%,#fff),var(--c) 40%,color-mix(in srgb,var(--c) 62%,#000) 100%);box-shadow:0 0 50px 6px color-mix(in srgb,var(--c) 55%,transparent);filter:blur(3px);will-change:transform;animation:lava var(--t,14s) ease-in-out var(--d,0s) infinite alternate}
+#lava i:nth-child(1){--c:var(--l1);--w:min(62vw,330px);left:12%;top:96%;--x:16vw;--y:-72vh;--t:15s}
+#lava i:nth-child(2){--c:var(--l2);--w:min(48vw,260px);left:88%;top:6%;--x:-20vw;--y:70vh;--t:17s;--d:-5s}
+#lava i:nth-child(3){--c:var(--l3);--w:min(40vw,220px);left:74%;top:102%;--x:-34vw;--y:-64vh;--t:13s;--d:-9s}
+#lava i:nth-child(4){--c:var(--l1);--w:min(30vw,170px);left:28%;top:4%;--x:42vw;--y:58vh;--t:19s;--d:-3s}
+#lava i:nth-child(5){--c:var(--l2);--w:min(26vw,150px);left:6%;top:48%;--x:54vw;--y:-30vh;--t:11s;--d:-7s}
+#lava i:nth-child(6){--c:var(--l3);--w:min(20vw,115px);left:92%;top:58%;--x:-60vw;--y:28vh;--t:12s;--d:-2s}
+#lava i:nth-child(7){--c:var(--l1);--w:min(16vw,95px);left:50%;top:80%;--x:-12vw;--y:-66vh;--t:10s;--d:-6s}
+@keyframes lava{0%{transform:translate(0,0) rotate(0deg) scale(1,1)}50%{transform:translate(calc(var(--x) * .4),calc(var(--y) * .55)) rotate(130deg) scale(.82,1.24)}100%{transform:translate(var(--x),var(--y)) rotate(280deg) scale(1.18,.88)}}
+/* las tarjetas dejan pasar un poco la lava */
+html[data-fondo="lava"]:not([data-wall]) .view > .card{background-color:color-mix(in srgb,var(--color-surface) 76%,transparent)}
 html[data-mov="quieto"] #lava i{animation:none}
 html[data-fondo] body{background:var(--color-bg)}
 html[data-fondo="liso"] body{background:linear-gradient(170deg,color-mix(in srgb,var(--l1) var(--liso,16%),var(--color-bg)),var(--color-bg) 55%,color-mix(in srgb,var(--l3) var(--liso,16%),var(--color-bg))) fixed}
@@ -4094,7 +4098,7 @@ function applyLook(){
   var c = pal.c, own = pal.k !== "original";
   root.dataset.fondo = look.fondo; root.dataset.mov = look.mov;
   st.setProperty("--l1", c[0]); st.setProperty("--l2", c[1]); st.setProperty("--l3", c[2]);
-  st.setProperty("--lava-op", { suave: ".3", media: ".48", intensa: ".72" }[look.fuerza] || ".48");
+  st.setProperty("--lava-op", { suave: ".38", media: ".62", intensa: ".88" }[look.fuerza] || ".62");
   st.setProperty("--liso", { suave: "9%", media: "17%", intensa: "28%" }[look.fuerza] || "17%");
   var vars = {
     "--color-bg": mixHex(c[0], "#0a1020", .05), "--color-surface": mixHex(c[0], "#111a30", .08), "--color-surface-2": mixHex(c[0], "#18233d", .12),
@@ -4113,7 +4117,7 @@ function applyLook(){
 }
 function setLook(k, v){ look[k] = v; try{ localStorage.setItem(LOOK_KEY, JSON.stringify(look)); }catch(e){} applyLook(); }
 (function buildLook(){
-  var lava = document.createElement("div"); lava.id = "lava"; lava.setAttribute("aria-hidden", "true"); lava.innerHTML = "<i></i><i></i><i></i><i></i><i></i>";
+  var lava = document.createElement("div"); lava.id = "lava"; lava.setAttribute("aria-hidden", "true"); lava.innerHTML = "<i></i><i></i><i></i><i></i><i></i><i></i><i></i>";
   document.body.insertBefore(lava, document.body.firstChild);
   var sw = document.getElementById("look-swatches");
   if(sw) sw.innerHTML = PALETTES.map(function(x){ return '<button type="button" class="swatch" data-v="' + x.k + '"><i style="background:conic-gradient(' + x.c[0] + "," + x.c[1] + "," + x.c[2] + "," + x.c[0] + ')"></i>' + x.n + "</button>"; }).join("");
@@ -4122,6 +4126,10 @@ function setLook(k, v){ look[k] = v; try{ localStorage.setItem(LOOK_KEY, JSON.st
   if(slot && typeof Wallpaper !== "undefined") slot.appendChild(Wallpaper.picker());
   if(card) card.addEventListener("click", function(e){
     var b = e.target.closest("button"); if(!b || b.closest("#wall-slot")) return;
+    // si hay un fondo de pantalla puesto tapa la lava: al elegir Lava, Plano o Liso se quita
+    if(b.closest('[data-look="fondo"]') && typeof Wallpaper !== "undefined" && Wallpaper.cfg().kind !== "none"){
+      var none = document.querySelector("#wall-slot .wall-tile"); if(none) none.click();
+    }
     if(b.classList.contains("swatch")) setLook("paleta", b.dataset.v); else setLook(b.parentNode.dataset.look, b.dataset.v);
   });
   var bar = document.querySelector(".sidebar");
