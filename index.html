@@ -814,6 +814,8 @@ html[data-wall] .view-header h1,html[data-wall] .view-header .meta,html[data-wal
 .wall-dim span{margin-right:auto}
 .wall-dim button{min-height:38px;padding:0 14px;border-radius:11px;border:1px solid var(--color-border-strong);background:var(--color-surface-2);color:var(--color-text);font:inherit;cursor:pointer}
 .wall-dim button.active{background:linear-gradient(135deg,var(--pb1,#ffd46b),var(--pb2,#ff9f4a));color:var(--pb-ink,#24160a);border-color:transparent;font-weight:700}
+.payday-btn{display:flex;justify-content:center;width:100%;min-height:50px;margin:0 0 18px;font-size:16px;font-weight:800}
+.counter-since{font-size:12.5px;color:var(--color-text-muted);margin:0 0 10px}
 .wall-note{font-size:12px;color:var(--color-text-faint);margin:8px 0 0}
 input[type=month],input[type=time],input[type=date]{color-scheme:dark;background:var(--color-surface-2);color:var(--color-text);border:1px solid var(--color-border-strong);font:inherit}
 input[type=month]{padding:8px 12px;border-radius:13px;min-height:42px}
@@ -1157,6 +1159,7 @@ input[type=month]{padding:8px 12px;border-radius:13px;min-height:42px}
       </div>
 
       <div data-ftab="cuentas">
+        <button type="button" class="btn btn-primary payday-btn">💰 Entró la quincena</button>
         <div class="card money-hero" id="fin-hero"></div>
         <div class="card">
           <h2>Mis cuentas</h2>
@@ -1241,7 +1244,8 @@ input[type=month]{padding:8px 12px;border-radius:13px;min-height:42px}
 
       <div class="card" data-ftab="gastos" hidden>
         <h2>Contadores de gasto</h2>
-        <p class="empty-hint" style="padding-top:0">Para gastos que repites seguido (pasaje, gasolina, café…): escribe el monto y toca <strong>+ Sumar</strong> cada vez que gastes — se va acumulando en el periodo que tienes elegido arriba.</p>
+        <p class="empty-hint" style="padding-top:0">Para gastos que repites seguido (pasaje, gasolina…): escribe el monto y toca <strong>+ Sumar</strong> cada vez que gastes. Cuando confirmes que entró la quincena, vuelven a cero.</p>
+        <button type="button" class="btn btn-primary payday-btn">💰 Entró la quincena</button>
         <div id="counters-list"></div>
         <div class="list-actions"><button type="button" class="btn" id="counter-add-btn">+ Nuevo contador</button></div>
       </div>
@@ -1506,6 +1510,7 @@ function mergeIntoDefaultState(parsed){
     if(parsed.finanzas){
       if(Array.isArray(parsed.finanzas.fixedExpenses)) base.finanzas.fixedExpenses = parsed.finanzas.fixedExpenses;
       if(Array.isArray(parsed.finanzas.counters)) base.finanzas.counters = parsed.finanzas.counters;
+      if(typeof parsed.finanzas.countersSince === "string") base.finanzas.countersSince = parsed.finanzas.countersSince;
       if(Array.isArray(parsed.finanzas.payables)) base.finanzas.payables = parsed.finanzas.payables;
       if(parsed.finanzas.quincena === 0 || parsed.finanzas.quincena === 1 || parsed.finanzas.quincena === 2) base.finanzas.quincena = parsed.finanzas.quincena;
       if(typeof parsed.finanzas.savingsGoal === "number") base.finanzas.savingsGoal = parsed.finanzas.savingsGoal;
@@ -2875,15 +2880,66 @@ salaryQ2El.addEventListener("input", function(){
 });
 
 /* ---------- contadores de gasto (pasaje, gasolina, ...) ---------- */
-function counterEntries(counterId, q){
-  var rec = ensureFinanceMonth(state.mensual.selectedYear, state.mensual.selected);
-  return rec.expenses.filter(function(x){ return x.counterId === counterId && inQuincena(x.day, q); });
+// lo gastado desde que entró la última quincena (lo anterior queda guardado, pero ya no suma aquí)
+function counterEntries(counterId){
+  var out = [];
+  Object.keys(state.finanzas.byMonth).sort().forEach(function(k){
+    state.finanzas.byMonth[k].expenses.forEach(function(x){ if(x.counterId === counterId && !x.closed) out.push(x); });
+  });
+  return out;
 }
 function counterSummaryHtml(c){
-  var list = counterEntries(c.id, currentQuincena());
+  var list = counterEntries(c.id);
   var total = list.reduce(function(s, x){ return s + (Number(x.amount) || 0); }, 0);
-  if(!list.length) return "Sin registros en este periodo";
+  if(!list.length) return "En cero";
   return list.length + (list.length === 1 ? " vez" : " veces") + " · <strong>" + formatCurrency(total) + "</strong>";
+}
+function resetCounters(){
+  Object.keys(state.finanzas.byMonth).forEach(function(k){
+    state.finanzas.byMonth[k].expenses.forEach(function(x){ if(x.counterId) x.closed = true; });
+  });
+  state.finanzas.countersSince = todayKey();
+}
+function nextPayday(){
+  var limit = addDaysIso(todayKey(), 12);
+  return state.cuentas.plan.filter(function(x){ return x.type === "ingreso" && /quincena/i.test(x.concept) && x.date <= limit; })
+    .sort(function(a, b){ return a.date.localeCompare(b.date); })[0] || null;
+}
+function openPaydayModal(){
+  var it = nextPayday();
+  var money = state.cuentas.accounts.filter(function(a){ return a.kind !== "tarjeta"; });
+  if(!money.length){ window.alert("Primero crea una cuenta donde entre tu quincena."); return; }
+  var prefer = it && it.accountId ? it.accountId : (money.filter(function(a){ return a.kind === "banco"; })[0] || money[0]).id;
+  var since = state.finanzas.countersSince;
+  var recent = since && since > addDaysIso(todayKey(), -7);
+  openModal({
+    title: "¿Entró la quincena?", noFocus: true,
+    html: (recent ? '<p class="modal-note">Ojo: ya confirmaste una el ' + shortDate(since) + ".</p>" : "") +
+      '<p class="modal-note">Se suma a tu cuenta' + (it ? ", se quita del plan «" + escapeHtml(it.concept) + "»" : "") + " y los contadores vuelven a cero. Tus gastos anteriores no se borran.</p>" +
+      '<div class="field"><label for="m-pay-amount">Cuánto entró</label><input type="number" id="m-pay-amount" step="0.01" inputmode="decimal" value="' + (it ? it.amount : 150) + '"></div>' +
+      '<div class="field"><label for="m-pay-to">A qué cuenta</label><select id="m-pay-to">' + accountOptions(money, prefer) + "</select></div>" +
+      '<div class="field"><label for="m-pay-date">Fecha</label><input type="date" id="m-pay-date" value="' + todayKey() + '"></div>',
+    actions: [
+      { label: "Sí, entró", cls: "btn-primary", run: function(){
+        var amount = round2(parseFloat(mv("m-pay-amount")) || 0);
+        if(!(amount > 0)){ window.alert("Escribe cuánto entró."); return false; }
+        var date = mv("m-pay-date") || todayKey(), p = date.split("-").map(Number);
+        addTx({ type: "ingreso", amount: amount, date: date, concept: it ? it.concept : "Quincena", accountId: mv("m-pay-to"), source: "manual" });
+        if(it) state.cuentas.plan = state.cuentas.plan.filter(function(x){ return x.id !== it.id; });
+        var rec = ensureFinanceMonth(p[0], p[1] - 1), slot = p[2] <= 15 ? "salaryQ1" : "salaryQ2";
+        if(!(Number(rec[slot]) > 0)) rec[slot] = amount;
+        resetCounters();
+        renderCounters();
+        afterMoneyChange();
+      } },
+      { label: "Solo poner en cero", cls: "btn-secondary", run: function(){
+        resetCounters();
+        saveState();
+        renderCounters();
+      } },
+      { label: "Todavía no", cls: "btn-secondary" }
+    ]
+  });
 }
 function renderCounters(){
   var list = state.finanzas.counters;
@@ -2891,7 +2947,8 @@ function renderCounters(){
     countersListEl.innerHTML = '<p class="empty-hint">No hay contadores todavía. Crea uno (ej. "Pasaje") abajo.</p>';
     return;
   }
-  countersListEl.innerHTML = list.map(function(c){
+  var from = state.finanzas.countersSince;
+  countersListEl.innerHTML = (from ? '<p class="counter-since">Contando desde el ' + shortDate(from) + "</p>" : "") + list.map(function(c){
     return '<div class="counter-row" data-id="' + c.id + '">' +
       '<div class="counter-top">' +
         '<input type="text" class="counter-name" value="' + escapeHtml(c.name) + '" placeholder="Ej. Pasaje, Gasolina">' +
@@ -2938,7 +2995,7 @@ countersListEl.addEventListener("click", function(e){
   var f = findCounterRow(e.target);
   if(!f) return;
   var c = f.counter, row = f.row;
-  var rec = ensureFinanceMonth(state.mensual.selectedYear, state.mensual.selected);
+  var today = new Date();
   var summaryEl = row.querySelector(".counter-summary");
 
   if(e.target.classList.contains("counter-add")){
@@ -2950,17 +3007,20 @@ countersListEl.addEventListener("click", function(e){
       return;
     }
     c.amount = amount;
-    rec.expenses.push({ id: uid(), concept: c.name, amount: amount, category: c.category, day: defaultEntryDay(), counterId: c.id });
+    ensureFinanceMonth(today.getFullYear(), today.getMonth()).expenses.push({ id: uid(), concept: c.name, amount: amount, category: c.category, day: today.getDate(), counterId: c.id });
     saveState();
     summaryEl.innerHTML = counterSummaryHtml(c);
     row.classList.add("flash");
     setTimeout(function(){ row.classList.remove("flash"); }, 350);
     refreshFinanceView();
   } else if(e.target.classList.contains("counter-undo")){
-    var entries = counterEntries(c.id, currentQuincena());
+    var entries = counterEntries(c.id);
     if(!entries.length) return;
     var last = entries[entries.length - 1];
-    rec.expenses = rec.expenses.filter(function(x){ return x.id !== last.id; });
+    Object.keys(state.finanzas.byMonth).forEach(function(k){
+      var r = state.finanzas.byMonth[k];
+      r.expenses = r.expenses.filter(function(x){ return x.id !== last.id; });
+    });
     saveState();
     summaryEl.innerHTML = counterSummaryHtml(c);
     refreshFinanceView();
@@ -3995,6 +4055,7 @@ function setLook(k, v){ look[k] = v; try{ localStorage.setItem(LOOK_KEY, JSON.st
 })();
 
 /* ----- subpestañas de Finanzas ----- */
+document.querySelectorAll(".payday-btn").forEach(function(b){ b.addEventListener("click", openPaydayModal); });
 function setFinTab(t){
   finTab = t;
   document.querySelectorAll("#fin-subtabs .subtab").forEach(function(b){ b.classList.toggle("active", b.dataset.go === t); });
