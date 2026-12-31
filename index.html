@@ -827,6 +827,14 @@ html[data-wall] .view-header h1,html[data-wall] .view-header .meta,html[data-wal
 .di-set{cursor:pointer;border-style:dashed}
 .di-wide{grid-column:1 / -1;font-size:12.5px;color:rgba(255,255,255,.85)}
 .di-wide i{display:block;height:7px;margin-top:5px;border-radius:7px;background:rgba(255,255,255,.2);overflow:hidden}.di-wide u{display:block;height:100%;background:linear-gradient(90deg,#ffd46b,#ff7a59)}
+.start-steps{margin:10px 0 16px;padding-left:20px;display:grid;gap:10px;font-size:14px;line-height:1.45;color:rgba(255,255,255,.88)}
+.start-steps b{color:#fff}
+.c3-figs{display:flex;gap:18px;width:100%}
+.c3-figs span{display:flex;flex-direction:column;line-height:1.2}
+.c3-figs small{font-size:11px;opacity:.86}
+.c3-figs b{font-size:22px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.card3d .c3-kind{font-weight:600}
+.acc-free{margin-top:6px}.acc-free b{font-size:17px;color:var(--color-text)}
 .counter-since{font-size:12.5px;color:var(--color-text-muted);margin:0 0 10px}
 .wall-note{font-size:12px;color:var(--color-text-faint);margin:8px 0 0}
 input[type=month],input[type=time],input[type=date]{color-scheme:dark;background:var(--color-surface-2);color:var(--color-text);border:1px solid var(--color-border-strong);font:inherit}
@@ -1422,24 +1430,8 @@ function time24RowHtml(cls, value){
     "</div>";
 }
 
-function defaultClasses(){
-  var g = "#7fb88a", p = "#b083c9", b = "#6fa3d8";
-  return [
-    {id:uid(), name:"Suministro", room:"A-P1", day:1, start:"07:50", end:"08:35", color:g, label:""},
-    {id:uid(), name:"Suministro", room:"A-P1", day:1, start:"08:40", end:"09:25", color:g, label:""},
-    {id:uid(), name:"Suministro", room:"A-P1", day:0, start:"10:20", end:"11:05", color:g, label:""},
-    {id:uid(), name:"Suministro", room:"A-P1", day:0, start:"11:10", end:"11:55", color:g, label:""},
-    {id:uid(), name:"Ing. Transporte II", room:"A-P1", day:2, start:"09:30", end:"10:15", color:p, label:""},
-    {id:uid(), name:"Ing. Transporte II", room:"A-P1", day:2, start:"10:20", end:"11:05", color:p, label:""},
-    {id:uid(), name:"Ing. Transporte II", room:"A-P1", day:2, start:"11:10", end:"11:55", color:p, label:""},
-    {id:uid(), name:"Ing. Transporte II", room:"A-P1", day:4, start:"08:40", end:"09:25", color:p, label:"L"},
-    {id:uid(), name:"Ing. Transporte II", room:"A-P1", day:4, start:"09:30", end:"10:15", color:p, label:"L"},
-    {id:uid(), name:"Diseño Hidráulico", room:"A-P1", day:3, start:"16:10", end:"16:55", color:b, label:""},
-    {id:uid(), name:"Diseño Hidráulico", room:"4a-t1", day:4, start:"16:10", end:"16:55", color:b, label:"L"},
-    {id:uid(), name:"Diseño Hidráulico", room:"4a-t1", day:4, start:"17:00", end:"17:45", color:b, label:"L"},
-    {id:uid(), name:"Diseño Hidráulico", room:"4a-t1", day:4, start:"17:50", end:"18:35", color:b, label:"L"}
-  ];
-}
+// cada persona empieza con su horario vacío
+function defaultClasses(){ return []; }
 
 function defaultState(){
   var now = new Date();
@@ -2928,7 +2920,7 @@ function openPaydayModal(){
     title: "¿Entró la quincena?", noFocus: true,
     html: (recent ? '<p class="modal-note">Ojo: ya confirmaste una el ' + shortDate(since) + ".</p>" : "") +
       '<p class="modal-note">Se suma a tu cuenta' + (it ? ", se quita del plan «" + escapeHtml(it.concept) + "»" : "") + " y los contadores vuelven a cero. Tus gastos anteriores no se borran.</p>" +
-      '<div class="field"><label for="m-pay-amount">Cuánto entró</label><input type="number" id="m-pay-amount" step="0.01" inputmode="decimal" value="' + (it ? it.amount : 150) + '"></div>' +
+      '<div class="field"><label for="m-pay-amount">Cuánto entró</label><input type="number" id="m-pay-amount" step="0.01" inputmode="decimal" value="' + (it ? it.amount : "") + '" placeholder="0.00"></div>' +
       '<div class="field"><label for="m-pay-to">A qué cuenta</label><select id="m-pay-to">' + accountOptions(money, prefer) + "</select></div>" +
       '<div class="field"><label for="m-pay-date">Fecha</label><input type="date" id="m-pay-date" value="' + todayKey() + '"></div>',
     actions: [
@@ -3801,7 +3793,7 @@ function renderAccounts(){
     if(a.kind === "tarjeta"){
       var used = Number(a.limit) > 0 ? Math.min(100, Math.round(bal / a.limit * 100)) : 0;
       body = '<div class="acc-bal debt">' + formatCurrency(bal) + '</div><div class="acc-sub">debes' + (a.limit ? " de " + formatCurrency(a.limit) + " · " + used + "% usado" : "") + "</div>" +
-        (a.limit ? '<div class="acc-bar"><i style="width:' + used + '%"></i></div>' : "") +
+        (a.limit ? '<div class="acc-bar"><i style="width:' + used + '%"></i></div><div class="acc-sub acc-free">Disponible <b>' + formatCurrency(Math.max(0, a.limit - bal)) + "</b></div>" : "") +
         (a.nextDue ? '<div class="acc-sub" style="margin-top:6px">Pago: ' + shortDate(a.nextDue) + " (" + whenText(a.nextDue) + ")" + (a.statement ? " · total " + formatCurrency(a.statement) : "") + "</div>" : "");
     } else {
       body = '<div class="acc-bal' + (bal < 0 ? " debt" : "") + '">' + formatCurrency(bal) + '</div><div class="acc-sub">disponible</div>';
@@ -3885,7 +3877,11 @@ function moneyHeroHtml(){
   }).join("") + "</div>";
   var penalties = state.finanzas.payables.reduce(function(s, p){ return s + payablePenalty(p); }, 0);
   if(!state.cuentas.accounts.length){
-    return '<div class="hero-label">Dinero disponible</div><div class="hero-num">$0.00</div><p class="empty-hint">Agrega tus cuentas en Finanzas → Cuentas, o importa tus datos desde el final de esta página.</p>';
+    return '<div class="hero-label">Para empezar</div><ol class="start-steps">' +
+      "<li><b>Agrega tu efectivo, tus cuentas y tus tarjetas.</b> En cada tarjeta pon cuánto debes, la fecha de pago y el día de corte.</li>" +
+      "<li><b>Anota tus gastos fijos</b> en Finanzas → Gastos.</li>" +
+      "<li><b>Agrega tu próxima quincena</b> en Finanzas → Plan de pagos, con la palabra «Quincena».</li>" +
+      '</ol><button type="button" class="btn btn-primary payday-btn start-add">+ Agregar mi primera cuenta o tarjeta</button><p class="empty-hint">Todo queda guardado en tu teléfono.</p>';
   }
   return '<div class="hero-label">Dinero disponible hoy</div><div class="hero-num' + (liquid < 0 ? " negative" : "") + '">' + formatCurrency(liquid) + "</div>" +
     '<div class="hero-dim"></div>' + bar + legend +
@@ -3921,6 +3917,14 @@ var DECK_COLORS = [["#3b6cff","#6a2fd0"],["#ff5f7e","#b3286e"],["#12b886","#0b6b
 var deckFront = 0;
 function skyNow(){ var h = new Date().getHours(); return h >= 5 && h < 11 ? "manana" : h >= 11 && h < 17 ? "dia" : h >= 17 && h < 20 ? "tarde" : "noche"; }
 function calmMotion(){ return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
+// lo que se lee de un vistazo en cada tarjeta
+function cardFaceHtml(a){
+  if(a.kind !== "tarjeta") return '<span class="c3-bal">' + formatCurrency(a.balance) + '</span><span class="c3-kind">Disponible</span>';
+  var debt = Number(a.balance) || 0, pay = cardPlannedPay(a);
+  var fig = function(label, v){ return "<span><small>" + label + "</small><b>" + formatCurrency(v) + "</b></span>"; };
+  var due = a.nextDue ? (debt > 0 && pay > 0 ? "Pagas " + formatCurrency(pay) + " el " : "Fecha de pago: ") + shortDate(a.nextDue) : "Sin fecha de pago anotada";
+  return '<span class="c3-figs">' + fig("Deuda", debt) + (Number(a.limit) > 0 ? fig("Disponible", Math.max(0, a.limit - debt)) : "") + '</span><span class="c3-kind">' + due + "</span>";
+}
 function deckList(){
   return cardAccounts().concat(liquidAccounts().filter(function(a){ return (Number(a.balance) || 0) >= 1; })).slice(0, 5);
 }
@@ -3965,13 +3969,16 @@ function deckHtml(){
   if(!list.length) return "";
   return '<div class="deck">' + list.map(function(a, k){
     var col = DECK_COLORS[k % DECK_COLORS.length], isCard = a.kind === "tarjeta";
-    return '<button type="button" class="card3d" data-k="' + k + '" style="--c1:' + col[0] + ";--c2:" + col[1] + '"><span class="c3-top"><span>' + escapeHtml(a.name) + '</span><span class="c3-chip"></span></span><span class="c3-bal">' + formatCurrency(a.balance) + '</span><span class="c3-kind">' + (isCard ? "Debes" + (a.nextDue ? " · pago " + shortDate(a.nextDue) : "") : "Disponible") + "</span></button>";
+    return '<button type="button" class="card3d" data-k="' + k + '" style="--c1:' + col[0] + ";--c2:" + col[1] + '"><span class="c3-top"><span>' + escapeHtml(a.name) + '</span><span class="c3-chip"></span></span>' + cardFaceHtml(a) + "</button>";
   }).join("") + '</div><div class="deck-info" aria-live="polite"></div>';
 }
 function deckStep(step){
   deckFront += step;
   document.querySelectorAll(".deck").forEach(deckPlace);
 }
+document.addEventListener("click", function(e){
+  if(e.target.closest && e.target.closest(".start-add")) openAccountModal();
+});
 var deckDrag = null, deckSwipedAt = 0;
 document.addEventListener("pointerdown", function(e){
   var area = e.target.closest ? e.target.closest(".deck, .deck-info") : null;
