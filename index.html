@@ -815,6 +815,18 @@ html[data-wall] .view-header h1,html[data-wall] .view-header .meta,html[data-wal
 .wall-dim button{min-height:38px;padding:0 14px;border-radius:11px;border:1px solid var(--color-border-strong);background:var(--color-surface-2);color:var(--color-text);font:inherit;cursor:pointer}
 .wall-dim button.active{background:linear-gradient(135deg,var(--pb1,#ffd46b),var(--pb2,#ff9f4a));color:var(--pb-ink,#24160a);border-color:transparent;font-weight:700}
 .payday-btn{display:flex;justify-content:center;width:100%;min-height:50px;margin:0 0 18px;font-size:16px;font-weight:800}
+.deck{cursor:grab}
+.deck-info{margin:0 0 14px;touch-action:pan-y}
+.di-nav{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:10px}
+.di-nav button{width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.28);background:rgba(8,10,30,.34);color:#fff;font-size:22px;line-height:1;cursor:pointer}
+.di-dots{display:flex;gap:6px}.di-dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.35)}.di-dots i.on{width:20px;border-radius:5px;background:#fff}
+.di-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.di-box{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,.2);background:rgba(8,10,30,.34);color:#fff;font:inherit;text-align:left}
+.di-box:only-child{grid-column:1 / -1}
+.di-box span{font-size:11.5px;color:rgba(255,255,255,.8)}.di-box b{font-size:20px;font-variant-numeric:tabular-nums}.di-box small{font-size:11.5px;color:rgba(255,255,255,.72)}
+.di-set{cursor:pointer;border-style:dashed}
+.di-wide{grid-column:1 / -1;font-size:12.5px;color:rgba(255,255,255,.85)}
+.di-wide i{display:block;height:7px;margin-top:5px;border-radius:7px;background:rgba(255,255,255,.2);overflow:hidden}.di-wide u{display:block;height:100%;background:linear-gradient(90deg,#ffd46b,#ff7a59)}
 .counter-since{font-size:12.5px;color:var(--color-text-muted);margin:0 0 10px}
 .wall-note{font-size:12px;color:var(--color-text-faint);margin:8px 0 0}
 input[type=month],input[type=time],input[type=date]{color-scheme:dark;background:var(--color-surface-2);color:var(--color-text);border:1px solid var(--color-border-strong);font:inherit}
@@ -3353,6 +3365,7 @@ function openAccountModal(id){
       '<div class="grid-2"><div class="field"><label for="m-statement">Pago total del estado</label><input type="number" id="m-statement" step="0.01" value="' + (a && a.statement ? a.statement : "") + '" placeholder="Si es distinto a la deuda"></div>' +
       '<div class="field"><label for="m-min">Pago mínimo</label><input type="number" id="m-min" step="0.01" value="' + (a && a.minPay !== undefined && a.minPay !== null && a.minPay !== "" ? a.minPay : "") + '"></div></div>' +
     "</div>" +
+    (kind === "tarjeta" || !a ? '<div class="field"><label for="m-cut">Día de corte de la tarjeta (1–31)</label><input type="number" id="m-cut" min="1" max="31" inputmode="numeric" value="' + (a && a.cutDay ? a.cutDay : "") + '" placeholder="Ej. 17"></div>' : "") +
     '<div class="field"><label for="m-note">Nota</label><input type="text" id="m-note" value="' + escapeHtml(a && a.note ? a.note : "") + '" placeholder="Opcional"></div>';
   var actions = [{ label: "Guardar", cls: "btn-primary", run: function(){
     var name = mv("m-name").trim();
@@ -3366,6 +3379,8 @@ function openAccountModal(id){
       target.limit = round2(parseFloat(mv("m-limit")) || 0);
       target.nextDue = mv("m-due");
       target.statement = round2(parseFloat(mv("m-statement")) || 0);
+      var cutRaw = parseInt(mv("m-cut"), 10);
+      target.cutDay = cutRaw >= 1 && cutRaw <= 31 ? cutRaw : null;
       var minRaw = mv("m-min");
       target.minPay = minRaw === "" ? null : round2(parseFloat(minRaw) || 0);
     }
@@ -3874,7 +3889,7 @@ function moneyHeroHtml(){
   }
   return '<div class="hero-label">Dinero disponible hoy</div><div class="hero-num' + (liquid < 0 ? " negative" : "") + '">' + formatCurrency(liquid) + "</div>" +
     '<div class="hero-dim"></div>' + bar + legend +
-    '<div class="figs"><div class="fig"><div class="fig-label">Deuda en tarjetas</div><div class="fig-val">' + formatCurrency(debt) + '</div><div class="fig-sub">' + cardAccounts().length + " tarjeta" + (cardAccounts().length === 1 ? "" : "s") + '</div></div>' +
+    '<div class="figs"><div class="fig"><div class="fig-label">Deuda en tarjetas</div><div class="fig-val">' + formatCurrency(debt) + '</div><div class="fig-sub">ahora tocan ' + formatCurrency(round2(cardAccounts().reduce(function(t, c){ return t + ((Number(c.balance) || 0) > 0 ? cardPlannedPay(c) : 0); }, 0))) + '</div></div>' +
     '<div class="fig"><div class="fig-label">Pagos pendientes</div><div class="fig-val">' + formatCurrency(pend) + '</div><div class="fig-sub">' + (penalties > 0 ? "+" + formatCurrency(penalties) + " de recargo si te pasas" : state.finanzas.payables.length + " por pagar") + '</div></div>' +
     '<div class="fig"><div class="fig-label">Si pagaras todo hoy</div><div class="fig-val ' + (net < 0 ? "neg" : "pos") + '">' + formatCurrency(net) + '</div><div class="fig-sub">' + (net < 0 ? "te quedarías debiendo" : "te sobraría") + "</div></div></div>";
 }
@@ -3906,29 +3921,81 @@ var DECK_COLORS = [["#3b6cff","#6a2fd0"],["#ff5f7e","#b3286e"],["#12b886","#0b6b
 var deckFront = 0;
 function skyNow(){ var h = new Date().getHours(); return h >= 5 && h < 11 ? "manana" : h >= 11 && h < 17 ? "dia" : h >= 17 && h < 20 ? "tarde" : "noche"; }
 function calmMotion(){ return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
+function deckList(){
+  return cardAccounts().concat(liquidAccounts().filter(function(a){ return (Number(a.balance) || 0) >= 1; })).slice(0, 5);
+}
+function nextCutDate(day){
+  if(!(day >= 1)) return "";
+  var t = new Date(), y = t.getFullYear(), m = t.getMonth();
+  if(t.getDate() > day){ m++; if(m > 11){ m = 0; y++; } }
+  return isoDate(y, m, Math.min(day, new Date(y, m + 1, 0).getDate()));
+}
+// los datos de la tarjeta que está al frente
+function deckInfoHtml(a){
+  function box(label, value, sub){ return '<div class="di-box"><span>' + label + "</span><b>" + value + "</b>" + (sub ? "<small>" + sub + "</small>" : "") + "</div>"; }
+  if(a.kind !== "tarjeta") return box("Dinero tuyo en " + escapeHtml(a.name), formatCurrency(a.balance), "");
+  var debt = Number(a.balance) || 0, pay = cardPlannedPay(a), rest = round2(Math.max(0, debt - (Number(a.statement) > 0 ? Number(a.statement) : debt)));
+  var cut = nextCutDate(Number(a.cutDay));
+  var out = box("Pago que toca", formatCurrency(debt > 0 ? pay : 0), Number(a.minPay) > 0 ? "mínimo " + formatCurrency(a.minPay) : "") +
+    box("Fecha de pago", a.nextDue ? shortDate(a.nextDue) : "—", a.nextDue ? whenText(a.nextDue) : "sin anotar") +
+    box("Debes en total", formatCurrency(debt), rest > 0 ? formatCurrency(rest) + " van al siguiente pago" : "") +
+    (cut ? box("Fecha de corte", shortDate(cut), whenText(cut))
+         : '<button type="button" class="di-box di-set" data-card="' + a.id + '"><span>Fecha de corte</span><b>—</b><small>toca para anotarla</small></button>');
+  if(Number(a.limit) > 0) out += '<div class="di-wide">Disponible ' + formatCurrency(Math.max(0, a.limit - debt)) + " de " + formatCurrency(a.limit) + '<i><u style="width:' + Math.min(100, Math.round(debt / a.limit * 100)) + '%"></u></i></div>';
+  return out;
+}
 function deckPlace(deck){
   var cards = deck.querySelectorAll(".card3d"), n = cards.length;
+  deckFront = ((deckFront % n) + n) % n;
   cards.forEach(function(c, k){
     var d = (k - deckFront + n) % n;
     var x = d === 0 ? 0 : (d % 2 ? 1 : -1) * Math.ceil(d / 2);
     c.style.setProperty("--d", d); c.style.setProperty("--x", x); c.style.zIndex = n - d;
     c.setAttribute("aria-current", d === 0 ? "true" : "false");
   });
+  var info = deck.nextElementSibling, a = deckList()[deckFront];
+  if(!info || !a) return;
+  var dots = "";
+  for(var i = 0; i < n; i++) dots += '<i class="' + (i === deckFront ? "on" : "") + '"></i>';
+  info.innerHTML = '<div class="di-nav"><button type="button" data-step="-1" aria-label="Tarjeta anterior">‹</button><span class="di-dots">' + dots + '</span><button type="button" data-step="1" aria-label="Tarjeta siguiente">›</button></div>' +
+    '<div class="di-grid">' + deckInfoHtml(a) + "</div>";
 }
 function deckHtml(){
-  var list = cardAccounts().concat(liquidAccounts().filter(function(a){ return (Number(a.balance) || 0) >= 1; })).slice(0, 5);
+  var list = deckList();
   if(!list.length) return "";
   return '<div class="deck">' + list.map(function(a, k){
     var col = DECK_COLORS[k % DECK_COLORS.length], isCard = a.kind === "tarjeta";
     return '<button type="button" class="card3d" data-k="' + k + '" style="--c1:' + col[0] + ";--c2:" + col[1] + '"><span class="c3-top"><span>' + escapeHtml(a.name) + '</span><span class="c3-chip"></span></span><span class="c3-bal">' + formatCurrency(a.balance) + '</span><span class="c3-kind">' + (isCard ? "Debes" + (a.nextDue ? " · pago " + shortDate(a.nextDue) : "") : "Disponible") + "</span></button>";
-  }).join("") + "</div>";
+  }).join("") + '</div><div class="deck-info" aria-live="polite"></div>';
 }
+function deckStep(step){
+  deckFront += step;
+  document.querySelectorAll(".deck").forEach(deckPlace);
+}
+var deckDrag = null, deckSwipedAt = 0;
+document.addEventListener("pointerdown", function(e){
+  var area = e.target.closest ? e.target.closest(".deck, .deck-info") : null;
+  deckDrag = area ? { x: e.clientX, y: e.clientY } : null;
+});
+document.addEventListener("pointerup", function(e){
+  if(!deckDrag) return;
+  var dx = e.clientX - deckDrag.x, dy = e.clientY - deckDrag.y;
+  deckDrag = null;
+  if(Math.abs(dx) < 35 || Math.abs(dx) < Math.abs(dy)) return;
+  deckSwipedAt = Date.now();
+  deckStep(dx < 0 ? 1 : -1);
+});
+document.addEventListener("pointercancel", function(){ deckDrag = null; });
 document.addEventListener("click", function(e){
-  var c = e.target.closest ? e.target.closest(".card3d") : null;
-  if(!c) return;
-  var deck = c.parentNode, n = deck.querySelectorAll(".card3d").length, k = Number(c.dataset.k);
+  if(!e.target.closest) return;
+  var nav = e.target.closest(".di-nav button"), set = e.target.closest(".di-set"), c = e.target.closest(".card3d");
+  if(!nav && !set && !c) return;
+  if(Date.now() - deckSwipedAt < 350) return;   // el toque que termina un deslizamiento no cuenta
+  if(nav){ deckStep(Number(nav.dataset.step)); return; }
+  if(set){ openAccountModal(set.dataset.card); return; }
+  var n = c.parentNode.querySelectorAll(".card3d").length, k = Number(c.dataset.k);
   deckFront = k === deckFront % n ? (k + 1) % n : k;
-  deckPlace(deck);
+  document.querySelectorAll(".deck").forEach(deckPlace);
 });
 document.addEventListener("pointermove", function(e){
   var deck = e.target.closest ? e.target.closest(".deck") : null;
@@ -3954,7 +4021,7 @@ function dressMoney(el){
   el.dataset.sky = skyNow();
   var label = el.querySelector(".hero-num");
   var deck = deckHtml();
-  if(label && deck){ var box = document.createElement("div"); box.innerHTML = deck; label.parentNode.insertBefore(box.firstChild, label.nextSibling); deckPlace(el.querySelector(".deck")); }
+  if(label && deck){ var box = document.createElement("div"); box.innerHTML = deck; var after = label.nextSibling; Array.from(box.children).forEach(function(node){ label.parentNode.insertBefore(node, after); }); deckPlace(el.querySelector(".deck")); }
   // los números suben solo la primera vez; después se muestran directo
   if(!el.dataset.counted){ el.dataset.counted = "1"; countUpMoney(label); }
 }
