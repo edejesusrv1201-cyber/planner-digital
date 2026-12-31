@@ -1,8 +1,9 @@
-var CACHE_NAME = "planner-digital-v16";
+var CACHE_NAME = "planner-digital-v17";
 var APP_SHELL = [
   "./",
   "./index.html",
   "./manifest.json",
+  "./wallpaper.js",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/apple-touch-icon.png",
